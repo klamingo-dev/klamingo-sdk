@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 DEFAULT_BASE_URL = "https://api.klamingo.dev"
 DEFAULT_TIMEOUT = 15.0
-SDK_VERSION = "0.3.2"
+SDK_VERSION = "0.3.3"
 
 TimeMode = Literal["source_known", "platform_known"]
 AlignmentMode = Literal["knowledge_date", "observation_date"]
@@ -106,6 +106,11 @@ class KlamingoClient:
         end_date: str | date | None = None,
         limit: int | None = None,
         include_analytics: bool | None = None,
+        allow_conservative_bounds: bool | None = None,
+        snapshot_id: int | None = None,
+        publication_id: int | None = None,
+        correction_version: int | None = None,
+        query_policy_version: str | None = None,
     ) -> dict[str, Any]:
         """Retrieve dual-time point-in-time observations for `series_id`."""
         params = _compact_params(
@@ -121,6 +126,17 @@ class KlamingoClient:
                     if include_analytics is not None
                     else None
                 ),
+                "allow_conservative_bounds": (
+                    "true"
+                    if allow_conservative_bounds
+                    else "false"
+                    if allow_conservative_bounds is not None
+                    else None
+                ),
+                "snapshot_id": snapshot_id,
+                "publication_id": publication_id,
+                "correction_version": correction_version,
+                "query_policy_version": query_policy_version,
             }
         )
         return self._request("GET", "/v1/observations", params=params)
@@ -134,6 +150,10 @@ class KlamingoClient:
         calendar_timezone: str | None = None,
         limit: int = 30,
         allow_conservative_bounds: bool = True,
+        snapshot_id: int | None = None,
+        publication_id: int | None = None,
+        correction_version: int | None = None,
+        query_policy_version: str | None = None,
     ) -> dict[str, Any]:
         """Compute point-in-time U.S. Net Liquidity (Fed H.4.1 Assets - TGA - ON RRP)."""
         params = _compact_params(
@@ -144,6 +164,10 @@ class KlamingoClient:
                 "calendar_timezone": calendar_timezone,
                 "limit": limit,
                 "allow_conservative_bounds": "true" if allow_conservative_bounds else "false",
+                "snapshot_id": snapshot_id,
+                "publication_id": publication_id,
+                "correction_version": correction_version,
+                "query_policy_version": query_policy_version,
             }
         )
         return self._request("GET", "/v1/derived/net-liquidity", params=params)
@@ -194,6 +218,10 @@ class KlamingoClient:
         as_of: str | datetime | None = None,
         time_mode: TimeMode | None = None,
         limit: int | None = None,
+        snapshot_id: int | None = None,
+        publication_id: int | None = None,
+        correction_version: int | None = None,
+        query_policy_version: str | None = None,
     ) -> dict[str, Any]:
         """Query structured SEC 8-K and Federal Reserve policy events."""
         params = _compact_params(
@@ -206,6 +234,10 @@ class KlamingoClient:
                 "as_of": _serialize_temporal(as_of),
                 "time_mode": time_mode,
                 "limit": limit,
+                "snapshot_id": snapshot_id,
+                "publication_id": publication_id,
+                "correction_version": correction_version,
+                "query_policy_version": query_policy_version,
             }
         )
         return self._request("GET", "/v1/events", params=params)
@@ -313,6 +345,11 @@ class AsyncKlamingoClient:
         end_date: str | date | None = None,
         limit: int | None = None,
         include_analytics: bool | None = None,
+        allow_conservative_bounds: bool | None = None,
+        snapshot_id: int | None = None,
+        publication_id: int | None = None,
+        correction_version: int | None = None,
+        query_policy_version: str | None = None,
     ) -> dict[str, Any]:
         """Retrieve dual-time point-in-time observations for `series_id`."""
         params = _compact_params(
@@ -328,6 +365,17 @@ class AsyncKlamingoClient:
                     if include_analytics is not None
                     else None
                 ),
+                "allow_conservative_bounds": (
+                    "true"
+                    if allow_conservative_bounds
+                    else "false"
+                    if allow_conservative_bounds is not None
+                    else None
+                ),
+                "snapshot_id": snapshot_id,
+                "publication_id": publication_id,
+                "correction_version": correction_version,
+                "query_policy_version": query_policy_version,
             }
         )
         return await self._request("GET", "/v1/observations", params=params)
@@ -341,6 +389,10 @@ class AsyncKlamingoClient:
         calendar_timezone: str | None = None,
         limit: int = 30,
         allow_conservative_bounds: bool = True,
+        snapshot_id: int | None = None,
+        publication_id: int | None = None,
+        correction_version: int | None = None,
+        query_policy_version: str | None = None,
     ) -> dict[str, Any]:
         """Compute point-in-time U.S. Net Liquidity (Fed H.4.1 Assets - TGA - ON RRP)."""
         params = _compact_params(
@@ -351,6 +403,10 @@ class AsyncKlamingoClient:
                 "calendar_timezone": calendar_timezone,
                 "limit": limit,
                 "allow_conservative_bounds": "true" if allow_conservative_bounds else "false",
+                "snapshot_id": snapshot_id,
+                "publication_id": publication_id,
+                "correction_version": correction_version,
+                "query_policy_version": query_policy_version,
             }
         )
         return await self._request("GET", "/v1/derived/net-liquidity", params=params)
@@ -401,6 +457,10 @@ class AsyncKlamingoClient:
         as_of: str | datetime | None = None,
         time_mode: TimeMode | None = None,
         limit: int | None = None,
+        snapshot_id: int | None = None,
+        publication_id: int | None = None,
+        correction_version: int | None = None,
+        query_policy_version: str | None = None,
     ) -> dict[str, Any]:
         """Query structured SEC 8-K and Federal Reserve policy events."""
         params = _compact_params(
@@ -413,6 +473,10 @@ class AsyncKlamingoClient:
                 "as_of": _serialize_temporal(as_of),
                 "time_mode": time_mode,
                 "limit": limit,
+                "snapshot_id": snapshot_id,
+                "publication_id": publication_id,
+                "correction_version": correction_version,
+                "query_policy_version": query_policy_version,
             }
         )
         return await self._request("GET", "/v1/events", params=params)

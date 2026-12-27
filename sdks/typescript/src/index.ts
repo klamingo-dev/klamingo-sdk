@@ -5,11 +5,21 @@ export {
   SDK_VERSION,
 } from "./client.ts";
 export { KlamingoAPIError } from "./errors.ts";
+export {
+  CPI_ROW_CANONICALIZATION_VERSION,
+  canonicalCpiRowJson,
+  canonicalCpiRowProjection,
+  canonicalCpiRowSha256,
+  canonicalizeDecimalString,
+  canonicalizeUtcTimestamp,
+} from "./provenance.ts";
+export type { CpiRowCanonicalProjection, CpiRowHashInput } from "./provenance.ts";
 export { verifyKlamingoSignature } from "./webhooks.ts";
 export type {
   AlignmentMode,
   CanaryHealth,
   CatalogResponse,
+  CotAnalytics,
   CoverageSummary,
   CreateWebhookParams,
   CreateWebhookResponse,
@@ -37,6 +47,7 @@ export type {
   ProvenanceResponse,
   RevisionsResponse,
   SourceHealth,
+  SupportingEvidenceItem,
   TestWebhookResponse,
   TimeMode,
   VerifySignatureOptions,

@@ -10,7 +10,15 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from klamingo import AsyncKlamingoClient, KlamingoAPIError, KlamingoClient, __version__
+from klamingo import (
+    AsyncKlamingoClient,
+    KlamingoAPIError,
+    KlamingoClient,
+    __version__,
+    canonical_cpi_row_sha256,
+    canonicalize_decimal_string,
+    canonicalize_utc_timestamp,
+)
 
 
 def test_sync_client_all_endpoints_and_query_serialization() -> None:
@@ -58,7 +66,7 @@ def test_sync_client_all_endpoints_and_query_serialization() -> None:
         return httpx.Response(404, json={"detail": "Not found"})
 
     transport = httpx.MockTransport(handler)
-    assert __version__ == "0.3.2"
+    assert __version__ == "0.3.3"
     with KlamingoClient(api_key="klm_sbx_test123", transport=transport) as client:
         assert client.get_catalog()["count"] == 25
         obs = client.get_observations(
@@ -334,3 +342,178 @@ def test_async_get_revisions_dual_time_serialization() -> None:
             "query_policy_version": "2026-12-24.v1",
         }
     ]
+
+
+def test_sync_and_async_replay_pins_for_observations_events_and_net_liquidity() -> None:
+    captured: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append((request.url.path, dict(request.url.params)))
+        return httpx.Response(200, json={"ok": True})
+
+    transport = httpx.MockTransport(handler)
+    with KlamingoClient(api_key="klm_sbx_pins", transport=transport) as client:
+        client.get_observations(
+            "us.treasury.dts.tga_closing_balance",
+            as_of="2026-12-24T08:10:00Z",
+            time_mode="source_known",
+            allow_conservative_bounds=True,
+            snapshot_id=310,
+            correction_version=4,
+            query_policy_version="2026-12-24.v1",
+        )
+        client.get_events(
+            source_id="sec_edgar_8k",
+            as_of="2026-12-24T08:10:00Z",
+            time_mode="source_known",
+            publication_id=311,
+            correction_version=5,
+            query_policy_version="2026-12-24.v1",
+        )
+        client.get_net_liquidity(
+            as_of="2026-12-24T08:10:00Z",
+            time_mode="source_known",
+            alignment_mode="knowledge_date",
+            allow_conservative_bounds=True,
+            snapshot_id=312,
+            correction_version=6,
+            query_policy_version="2026-12-24.v1",
+        )
+
+    async def _run_async() -> None:
+        async_transport = httpx.MockTransport(handler)
+        async with AsyncKlamingoClient(api_key="klm_sbx_pins_async", transport=async_transport) as client:
+            await client.get_observations(
+                "us.treasury.dts.tga_closing_balance",
+                as_of="2026-12-24T08:10:00Z",
+                time_mode="source_known",
+                allow_conservative_bounds=False,
+                publication_id=320,
+                correction_version=7,
+                query_policy_version="2026-12-24.v1",
+            )
+            await client.get_events(
+                domain_id="macro.us.fed_policy",
+                snapshot_id=321,
+                correction_version=8,
+                query_policy_version="2026-12-24.v1",
+            )
+            await client.get_net_liquidity(
+                publication_id=322,
+                correction_version=9,
+                query_policy_version="2026-12-24.v1",
+            )
+
+    asyncio.run(_run_async())
+
+    assert captured[0] == (
+        "/v1/observations",
+        {
+            "series_id": "us.treasury.dts.tga_closing_balance",
+            "as_of": "2026-12-24T08:10:00Z",
+            "time_mode": "source_known",
+            "allow_conservative_bounds": "true",
+            "snapshot_id": "310",
+            "correction_version": "4",
+            "query_policy_version": "2026-12-24.v1",
+        },
+    )
+    assert captured[1] == (
+        "/v1/events",
+        {
+            "source_id": "sec_edgar_8k",
+            "as_of": "2026-12-24T08:10:00Z",
+            "time_mode": "source_known",
+            "publication_id": "311",
+            "correction_version": "5",
+            "query_policy_version": "2026-12-24.v1",
+        },
+    )
+    assert captured[2][0] == "/v1/derived/net-liquidity"
+    assert captured[2][1]["snapshot_id"] == "312"
+    assert captured[2][1]["correction_version"] == "6"
+    assert captured[2][1]["query_policy_version"] == "2026-12-24.v1"
+
+    assert captured[3] == (
+        "/v1/observations",
+        {
+            "series_id": "us.treasury.dts.tga_closing_balance",
+            "as_of": "2026-12-24T08:10:00Z",
+            "time_mode": "source_known",
+            "allow_conservative_bounds": "false",
+            "publication_id": "320",
+            "correction_version": "7",
+            "query_policy_version": "2026-12-24.v1",
+        },
+    )
+    assert captured[4] == (
+        "/v1/events",
+        {
+            "domain_id": "macro.us.fed_policy",
+            "snapshot_id": "321",
+            "correction_version": "8",
+            "query_policy_version": "2026-12-24.v1",
+        },
+    )
+    assert captured[5][0] == "/v1/derived/net-liquidity"
+    assert captured[5][1]["publication_id"] == "322"
+    assert captured[5][1]["correction_version"] == "9"
+    assert captured[5][1]["query_policy_version"] == "2026-12-24.v1"
+
+
+def test_canonical_cpi_row_v1_reference_vectors() -> None:
+    _, h1 = canonical_cpi_row_sha256(
+        series_id="us.bls.cpi_u.all_items_sa",
+        observation_start="2026-11-01",
+        observation_end="2026-11-30",
+        unit="INDEX_1982_84_100",
+        value_numeric="337.19600000",
+        published_monthly_change="-0.1",
+        published_monthly_change_unit="PERCENT",
+        release_id="USDL-26-1764",
+        release_stage="advance",
+        published_at="2026-12-10T13:30:00Z",
+        timestamp_basis="official_published_at",
+        timestamp_precision="exact_utc",
+        original_release_verified=True,
+    )
+    assert h1 == "a1d1edd5a57b5255dc30f5ded22bef3fefb222be3edd5bce84353693bbcfef33"
+
+    _, h2 = canonical_cpi_row_sha256(
+        series_id="us.bls.cpi_u.all_items_sa",
+        observation_start="2026-11-01",
+        observation_end="2026-11-30",
+        unit="INDEX_1982_84_100",
+        value_numeric="00337.196000",
+        published_monthly_change="-0.00000",
+        published_monthly_change_unit="PERCENT",
+        release_id="test-revision",
+        release_stage="annual_revision",
+        published_at="2026-12-10T08:30:00.000001-05:00",
+        timestamp_basis="official_published_at",
+        timestamp_precision="exact_utc",
+        original_release_verified=True,
+    )
+    assert h2 == "281ed02a252deb9fb9e883e443c566b5a7d4090da8d0a1e8df934c84225ee634"
+
+    _, h3 = canonical_cpi_row_sha256(
+        series_id="us.bls.cpi_u.all_items_sa",
+        observation_start="2026-11-01",
+        observation_end="2026-11-30",
+        unit="INDEX_1982_84_100",
+        value_numeric="337.19600000",
+        published_monthly_change=None,
+        published_monthly_change_unit=None,
+        release_id="test-unverified",
+        release_stage=None,
+        published_at=None,
+        timestamp_basis="scheduled_release_clock",
+        timestamp_precision="date_only",
+        original_release_verified=False,
+    )
+    assert h3 == "89be2266c7d8740d256f49bd933586259efee029f92260f9496f137813678b0b"
+
+    with pytest.raises((TypeError, ValueError)):
+        canonicalize_decimal_string(337.196)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        canonicalize_utc_timestamp("2026-12-10T13:30:00")

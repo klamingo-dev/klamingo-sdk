@@ -22,7 +22,7 @@ import type {
 
 export const DEFAULT_BASE_URL = "https://api.klamingo.dev";
 export const DEFAULT_TIMEOUT_MS = 15_000;
-export const SDK_VERSION = "0.3.2";
+export const SDK_VERSION = "0.3.3";
 
 function serializeDateOrTimestamp(value: string | Date | undefined, dateOnly = false): string | undefined {
   if (value === undefined) {
@@ -110,6 +110,11 @@ export class KlamingoClient {
       end_date: serializeDateOrTimestamp(params.endDate, true),
       limit: params.limit,
       include_analytics: params.includeAnalytics,
+      allow_conservative_bounds: params.allowConservativeBounds,
+      snapshot_id: params.snapshotId,
+      publication_id: params.publicationId,
+      correction_version: params.correctionVersion,
+      query_policy_version: params.queryPolicyVersion,
     });
   }
 
@@ -121,6 +126,10 @@ export class KlamingoClient {
       calendar_timezone: params.calendarTimezone,
       limit: params.limit ?? 30,
       allow_conservative_bounds: params.allowConservativeBounds ?? true,
+      snapshot_id: params.snapshotId,
+      publication_id: params.publicationId,
+      correction_version: params.correctionVersion,
+      query_policy_version: params.queryPolicyVersion,
     });
   }
 
@@ -151,6 +160,10 @@ export class KlamingoClient {
       as_of: serializeDateOrTimestamp(params.asOf, false),
       time_mode: params.timeMode,
       limit: params.limit,
+      snapshot_id: params.snapshotId,
+      publication_id: params.publicationId,
+      correction_version: params.correctionVersion,
+      query_policy_version: params.queryPolicyVersion,
     });
   }
 

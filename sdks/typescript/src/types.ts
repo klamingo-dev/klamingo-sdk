@@ -26,6 +26,30 @@ export interface CatalogResponse {
   datasets: DatasetCatalogEntry[];
 }
 
+export interface SupportingEvidenceItem {
+  artifact_id?: string | null;
+  role?: string | null;
+  source_url?: string | null;
+  original_response_sha256?: string | null;
+  original_hash_scope?: string | null;
+  content_type?: string | null;
+  captured_at?: string | null;
+  extraction_selector?: string | null;
+}
+
+export interface CotAnalytics {
+  schedule_version?: string | null;
+  verified_through?: string | null;
+  coverage_status?: string | null;
+  coverage_complete?: boolean | null;
+  missing_report_dates?: string[];
+  unverified_report_dates?: string[];
+  cot_index_3y?: number | null;
+  zscore_52w?: number | null;
+  crowding_regime?: string | null;
+  [key: string]: unknown;
+}
+
 export interface Observation {
   record_id: string;
   series_id: string;
@@ -41,14 +65,20 @@ export interface Observation {
   coverage_class: string;
   conservative_available_at?: string | null;
   vintage_stage?: "advance" | "second" | "third" | "annual_revision" | string | null;
+  release_stage?: string | null;
   acquisition_method?: "live_capture" | "official_archive_backfill" | string | null;
   evidence_format?: string | null;
   parser_version?: string | null;
   revision_number: number;
   supersedes_id: string | null;
-  raw_s3_uri: string;
+  /** @deprecated Internal storage locator */
+  raw_s3_uri?: string;
   raw_sha256: string;
+  artifact_id?: string | null;
   evidence_url: string;
+  source_url?: string | null;
+  normalized_record_sha256?: string | null;
+  canonicalization_version?: string | null;
   batch_id?: string | null;
   publication_id?: number | null;
 }
@@ -60,12 +90,18 @@ export interface GetObservationsParams {
   endDate?: string | Date;
   limit?: number;
   includeAnalytics?: boolean;
+  allowConservativeBounds?: boolean;
+  snapshotId?: number;
+  publicationId?: number;
+  correctionVersion?: number;
+  queryPolicyVersion?: string;
 }
 
 export interface CoverageSummary {
   returned_count: number;
   platform_known_total: number;
   source_known_total: number;
+  excluded_by_reason?: Record<string, number>;
   notice: string | null;
 }
 
@@ -73,9 +109,12 @@ export interface ObservationsResponse {
   series_id: string;
   as_of: string;
   time_mode: TimeMode;
+  snapshot_id?: number | null;
+  correction_version?: number | null;
+  query_policy_version?: string | null;
   count: number;
   coverage_summary?: CoverageSummary;
-  analytics?: Record<string, unknown> | null;
+  analytics?: (CotAnalytics & Record<string, unknown>) | null;
   observations: Observation[];
 }
 
@@ -86,6 +125,10 @@ export interface GetNetLiquidityParams {
   calendarTimezone?: string;
   limit?: number;
   allowConservativeBounds?: boolean;
+  snapshotId?: number;
+  publicationId?: number;
+  correctionVersion?: number;
+  queryPolicyVersion?: string;
 }
 
 export interface NetLiquidityComponent {
@@ -182,8 +225,10 @@ export interface EventEntry {
   first_seen_at: string;
   available_at: string;
   payload_json: Record<string, unknown>;
-  raw_s3_uri: string;
+  /** @deprecated Internal storage locator */
+  raw_s3_uri?: string;
   raw_sha256: string;
+  artifact_id?: string | null;
   source_url: string;
   supersedes_id: string | null;
   evidence_format?: string | null;
@@ -216,11 +261,17 @@ export interface GetEventsParams {
   asOf?: string | Date;
   timeMode?: TimeMode;
   limit?: number;
+  snapshotId?: number;
+  publicationId?: number;
+  correctionVersion?: number;
+  queryPolicyVersion?: string;
 }
 
 export interface EventsResponse {
   data_version?: number;
   snapshot_id?: number;
+  correction_version?: number;
+  query_policy_version?: string;
   count: number;
   events: EventEntry[];
 }
@@ -230,6 +281,15 @@ export interface ProvenanceHashMetadata {
   hash_scope: "uncompressed_archive_bytes" | string;
   evidence_format: string;
   parser_version: string;
+  artifact_id?: string | null;
+  content_type?: string | null;
+  original_response_sha256?: string | null;
+  original_hash_scope?: string | null;
+  normalized_artifact_sha256?: string | null;
+  normalized_record_sha256?: string | null;
+  canonicalization_version?: string | null;
+  supporting_evidence?: SupportingEvidenceItem[];
+  raw_download_available?: boolean;
 }
 
 export interface ObservationProvenanceResponse extends ProvenanceHashMetadata {
@@ -251,9 +311,11 @@ export interface ObservationProvenanceResponse extends ProvenanceHashMetadata {
   acquisition_method?: string | null;
   revision_number: number;
   supersedes_id: string | null;
-  raw_s3_uri: string;
+  /** @deprecated Internal storage locator */
+  raw_s3_uri?: string;
   raw_sha256: string;
   evidence_url: string;
+  source_url?: string | null;
   source_id?: string | null;
   title?: string | null;
   attribution_text?: string | null;
@@ -274,7 +336,8 @@ export interface EventProvenanceResponse extends ProvenanceHashMetadata {
   first_seen_at: string;
   available_at: string;
   payload_json: Record<string, unknown>;
-  raw_s3_uri: string;
+  /** @deprecated Internal storage locator */
+  raw_s3_uri?: string;
   raw_sha256: string;
   source_url: string;
   supersedes_id: string | null;

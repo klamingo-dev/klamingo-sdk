@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { KlamingoAPIError, KlamingoClient, SDK_VERSION } from "../src/index.ts";
+import {
+  KlamingoAPIError,
+  KlamingoClient,
+  SDK_VERSION,
+  canonicalCpiRowSha256,
+  canonicalizeDecimalString,
+  canonicalizeUtcTimestamp,
+} from "../src/index.ts";
+import type {
+  EventEntry,
+  EventProvenanceResponse,
+  Observation,
+  ObservationProvenanceResponse,
+} from "../src/index.ts";
 
 interface CapturedCall {
   url: URL;
@@ -121,7 +134,7 @@ test("KlamingoClient wraps all REST and webhook endpoints with exact query seria
     return json({ detail: "Not found" }, 404);
   };
 
-  assert.equal(SDK_VERSION, "0.3.2");
+  assert.equal(SDK_VERSION, "0.3.3");
   const client = new KlamingoClient({ apiKey: "klm_sbx_ts_test", fetch: mockFetch });
 
   assert.equal((await client.getCatalog()).count, 25);
@@ -337,4 +350,168 @@ test("KlamingoClient.getRevisions serializes timeMode, asOf, allowConservativeBo
   assert.equal(q2.get("as_of"), "2026-03-01T00:00:00.000Z");
   assert.equal(q2.get("allow_conservative_bounds"), "true");
   assert.equal(q2.get("publication_id"), "650");
+});
+
+test("KlamingoClient serializes replay pins on observations, events, and net liquidity", async () => {
+  const urls: URL[] = [];
+  const mockFetch: typeof globalThis.fetch = async (input) => {
+    urls.push(new URL(typeof input === "string" ? input : input.toString()));
+    return new Response(JSON.stringify({ ok: true, observations: [], events: [], series: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const client = new KlamingoClient({ apiKey: "klm_sbx_pins_ts", fetch: mockFetch });
+  await client.getObservations("us.treasury.dts.tga_closing_balance", {
+    asOf: "2026-12-24T08:10:00Z",
+    timeMode: "source_known",
+    allowConservativeBounds: true,
+    snapshotId: 310,
+    correctionVersion: 4,
+    queryPolicyVersion: "2026-12-24.v1",
+  });
+  await client.getEvents({
+    sourceId: "sec_edgar_8k",
+    publicationId: 311,
+    correctionVersion: 5,
+    queryPolicyVersion: "2026-12-24.v1",
+  });
+  await client.getNetLiquidity({
+    asOf: "2026-12-24T08:10:00Z",
+    snapshotId: 312,
+    correctionVersion: 6,
+    queryPolicyVersion: "2026-12-24.v1",
+  });
+
+  assert.equal(urls[0].searchParams.get("allow_conservative_bounds"), "true");
+  assert.equal(urls[0].searchParams.get("snapshot_id"), "310");
+  assert.equal(urls[0].searchParams.get("correction_version"), "4");
+  assert.equal(urls[0].searchParams.get("query_policy_version"), "2026-12-24.v1");
+
+  assert.equal(urls[1].searchParams.get("publication_id"), "311");
+  assert.equal(urls[1].searchParams.get("correction_version"), "5");
+  assert.equal(urls[1].searchParams.get("query_policy_version"), "2026-12-24.v1");
+
+  assert.equal(urls[2].searchParams.get("snapshot_id"), "312");
+  assert.equal(urls[2].searchParams.get("correction_version"), "6");
+  assert.equal(urls[2].searchParams.get("query_policy_version"), "2026-12-24.v1");
+
+  // Compile-time & runtime verification that raw_s3_uri is optional across all 4 public interfaces
+  const obs: Observation = {
+    record_id: "r1",
+    series_id: "us.bls.cpi_u.all_items_sa",
+    observation_start: "2026-11-01",
+    observation_end: "2026-11-30",
+    value_numeric: "337.196",
+    unit: "INDEX_1982_84_100",
+    published_at: "2026-12-10T13:30:00Z",
+    first_seen_at: "2026-12-10T13:31:00Z",
+    available_at: "2026-12-10T13:31:05Z",
+    superseded_at: null,
+    timestamp_precision: "exact_utc",
+    coverage_class: "scheduled_release",
+    revision_number: 1,
+    supersedes_id: null,
+    raw_sha256: "a".repeat(64),
+    artifact_id: "art_" + "a".repeat(24),
+    evidence_url: "https://www.bls.gov/cpi/tables/supplemental-files/cpi-u-202611.xlsx",
+  };
+  const ev: EventEntry = {
+    event_id: "e1",
+    domain_id: "corporate.us.sec_filings",
+    event_type: "sec.8k.earnings_release",
+    source_id: "sec_edgar_8k",
+    source_event_id: "0000320193-26-000101",
+    cik: "0000320193",
+    ticker: "AAPL",
+    published_at: "2026-12-18T21:00:00Z",
+    first_seen_at: "2026-12-18T21:00:10Z",
+    available_at: "2026-12-18T21:00:12Z",
+    payload_json: {},
+    raw_sha256: "b".repeat(64),
+    artifact_id: "art_" + "b".repeat(24),
+    source_url: "https://www.sec.gov/Archives/edgar/data/320193/example",
+    supersedes_id: null,
+  };
+  const obsProv: ObservationProvenanceResponse = {
+    ...obs,
+    record_kind: "observation",
+    hash_algorithm: "sha256",
+    hash_scope: "uncompressed_archive_bytes",
+    evidence_format: "xlsx",
+    parser_version: "bls_cpi_archive_v1",
+    normalized_record_sha256: "a1d1edd5a57b5255dc30f5ded22bef3fefb222be3edd5bce84353693bbcfef33",
+    canonicalization_version: "klamingo.cpi-row.v1",
+    supporting_evidence: [{ role: "release_announcement", source_url: "https://www.bls.gov/news.release/cpi.htm" }],
+  };
+  const evProv: EventProvenanceResponse = {
+    ...ev,
+    record_kind: "event",
+    hash_algorithm: "sha256",
+    hash_scope: "uncompressed_archive_bytes",
+    evidence_format: "atom_xml",
+    parser_version: "sec_edgar_8k_v1",
+  };
+  assert.equal(obs.raw_s3_uri, undefined);
+  assert.equal(ev.raw_s3_uri, undefined);
+  assert.equal(obsProv.raw_s3_uri, undefined);
+  assert.equal(evProv.raw_s3_uri, undefined);
+});
+
+test("canonicalCpiRowSha256 matches all 3 klamingo.cpi-row.v1 reference vectors bit-for-bit", () => {
+  const v1 = canonicalCpiRowSha256({
+    series_id: "us.bls.cpi_u.all_items_sa",
+    observation_start: "2026-11-01",
+    observation_end: "2026-11-30",
+    unit: "INDEX_1982_84_100",
+    value_numeric: "337.19600000",
+    published_monthly_change: "-0.1",
+    published_monthly_change_unit: "PERCENT",
+    release_id: "USDL-26-1764",
+    release_stage: "advance",
+    published_at: "2026-12-10T13:30:00Z",
+    timestamp_basis: "official_published_at",
+    timestamp_precision: "exact_utc",
+    original_release_verified: true,
+  });
+  assert.equal(v1.sha256, "a1d1edd5a57b5255dc30f5ded22bef3fefb222be3edd5bce84353693bbcfef33");
+
+  const v2 = canonicalCpiRowSha256({
+    series_id: "us.bls.cpi_u.all_items_sa",
+    observation_start: "2026-11-01",
+    observation_end: "2026-11-30",
+    unit: "INDEX_1982_84_100",
+    value_numeric: "00337.196000",
+    published_monthly_change: "-0.00000",
+    published_monthly_change_unit: "PERCENT",
+    release_id: "test-revision",
+    release_stage: "annual_revision",
+    published_at: "2026-12-10T08:30:00.000001-05:00",
+    timestamp_basis: "official_published_at",
+    timestamp_precision: "exact_utc",
+    original_release_verified: true,
+  });
+  assert.equal(v2.sha256, "281ed02a252deb9fb9e883e443c566b5a7d4090da8d0a1e8df934c84225ee634");
+
+  const v3 = canonicalCpiRowSha256({
+    series_id: "us.bls.cpi_u.all_items_sa",
+    observation_start: "2026-11-01",
+    observation_end: "2026-11-30",
+    unit: "INDEX_1982_84_100",
+    value_numeric: "337.19600000",
+    published_monthly_change: null,
+    published_monthly_change_unit: null,
+    release_id: "test-unverified",
+    release_stage: null,
+    published_at: null,
+    timestamp_basis: "scheduled_release_clock",
+    timestamp_precision: "date_only",
+    original_release_verified: false,
+  });
+  assert.equal(v3.sha256, "89be2266c7d8740d256f49bd933586259efee029f92260f9496f137813678b0b");
+
+  assert.throws(() => canonicalizeDecimalString("+337.196"));
+  assert.throws(() => canonicalizeDecimalString("3.37196e2"));
+  assert.throws(() => canonicalizeUtcTimestamp("2026-12-10T13:30:00"));
 });
